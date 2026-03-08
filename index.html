@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Food Health Game</title>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+<style>
+
+body{
+margin:0;
+overflow:hidden;
+font-family:Arial;
+background:black;
+color:white;
+text-align:center;
+}
+
+video{
+position:absolute;
+width:100%;
+height:100%;
+object-fit:cover;
+transform:scaleX(-1);
+}
+
+canvas{
+position:absolute;
+width:100%;
+height:100%;
+}
+
+#ui{
+position:absolute;
+width:100%;
+top:10px;
+font-size:28px;
+font-weight:bold;
+}
+
+#food{
+position:absolute;
+top:30%;
+width:100%;
+font-size:90px;
+}
+
+#answers{
+position:absolute;
+bottom:15%;
+width:100%;
+display:flex;
+justify-content:space-between;
+padding:0 80px;
+font-size:40px;
+}
+
+#leaderboard{
+position:absolute;
+top:20%;
+left:50%;
+transform:translateX(-50%);
+background:rgba(0,0,0,0.85);
+padding:40px;
+border-radius:20px;
+display:none;
+font-size:30px;
+}
+
+</style>
+</head>
+
+<body>
+
+<video id="video" autoplay playsinline muted></video>
+<canvas id="canvas"></canvas>
+
+<div id="ui">
+⏱ <span id="time">60</span> | Score: <span id="score">0</span>
+</div>
+
+<div id="food">🍜</div>
+
+<div id="answers">
+<div id="left"></div>
+<div id="right"></div>
+</div>
+
+<div id="leaderboard">
+<h1>🏆 Leaderboard</h1>
+<p id="finalScore"></p>
+<button onclick="location.reload()">Play Again</button>
+</div>
+
+<script>
+
+const foods=[
+{name:"🍉",type:"green"},
+{name:"🥦",type:"green"},
+{name:"🍎",type:"green"},
+{name:"🍌",type:"yellow"},
+{name:"🥚",type:"yellow"},
+{name:"🍗",type:"yellow"},
+{name:"🍟",type:"red"},
+{name:"🍔",type:"red"},
+{name:"🍩",type:"red"},
+{name:"🥗",type:"green"},
+{name:"🍞",type:"yellow"},
+{name:"🍕",type:"red"},
+{name:"🍤",type:"yellow"},
+{name:"🍫",type:"red"},
+{name:"🥕",type:"green"},
+{name:"🍚",type:"yellow"},
+{name:"🌭",type:"red"},
+{name:"🍓",type:"green"},
+{name:"🥛",type:"yellow"},
+{name:"🍰",type:"red"}
+]
+
+const types={
+green:{text:"🟢 กินได้บ่อย"},
+yellow:{text:"🟡 กินพอดี"},
+red:{text:"🔴 กินแต่น้อย"}
+}
+
+let score=0
+let time=60
+let currentFood
+let canAnswer=true
+let gameRunning=true
+
+const foodDiv=document.getElementById("food")
+const leftDiv=document.getElementById("left")
+const rightDiv=document.getElementById("right")
+
+function nextRound(){
+
+if(!gameRunning) return
+
+currentFood=foods[Math.floor(Math.random()*foods.length)]
+foodDiv.innerHTML=currentFood.name
+
+let keys=Object.keys(types)
+let correct=currentFood.type
+let wrong=keys.filter(t=>t!==correct)[Math.floor(Math.random()*2)]
+
+if(Math.random()<0.5){
+
+leftDiv.innerHTML=types[correct].text
+rightDiv.innerHTML=types[wrong].text
+
+leftDiv.dataset.key=correct
+rightDiv.dataset.key=wrong
+
+}else{
+
+leftDiv.innerHTML=types[wrong].text
+rightDiv.innerHTML=types[correct].text
+
+leftDiv.dataset.key=wrong
+rightDiv.dataset.key=correct
+
+}
+
+}
+
+function answer(side){
+
+if(!canAnswer || !gameRunning) return
+
+canAnswer=false
+
+let chosen=(side=="left")?leftDiv.dataset.key:rightDiv.dataset.key
+
+if(chosen===currentFood.type){
+
+score++
+playCorrect()
+
+}else{
+
+playWrong()
+
+}
+
+document.getElementById("score").innerText=score
+
+setTimeout(()=>{
+canAnswer=true
+nextRound()
+},900)
+
+}
+
+function playCorrect(){
+new Audio("https://actions.google.com/sounds/v1/cartoon/clang_and_wobble.ogg").play()
+}
+
+function playWrong(){
+new Audio("https://actions.google.com/sounds/v1/cartoon/boing.ogg").play()
+}
+
+setInterval(()=>{
+
+if(!gameRunning) return
+
+time--
+document.getElementById("time").innerText=time
+
+if(time<=0){
+
+gameRunning=false
+
+document.getElementById("leaderboard").style.display="block"
+document.getElementById("finalScore").innerText="Score: "+score
+
+}
+
+},1000)
+
+nextRound()
+
+const video=document.getElementById("video")
+const canvas=document.getElementById("canvas")
+const ctx=canvas.getContext("2d")
+
+navigator.mediaDevices.getUserMedia({video:true})
+.then(stream=>{
+video.srcObject=stream
+})
+
+const pose=new Pose({
+locateFile:file=>`https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+})
+
+pose.setOptions({
+modelComplexity:0,
+smoothLandmarks:true,
+minDetectionConfidence:0.5,
+minTrackingConfidence:0.5
+})
+
+pose.onResults(results=>{
+
+canvas.width=video.videoWidth
+canvas.height=video.videoHeight
+
+ctx.clearRect(0,0,canvas.width,canvas.height)
+
+if(!results.poseLandmarks) return
+
+let nose=results.poseLandmarks[0]
+
+let x=(1-nose.x)*canvas.width
+let y=nose.y*canvas.height
+
+ctx.beginPath()
+ctx.arc(x,y,25,0,Math.PI*2)
+ctx.fillStyle="yellow"
+ctx.fill()
+
+if(x<canvas.width*0.45){
+answer("left")
+}
+
+if(x>canvas.width*0.55){
+answer("right")
+}
+
+})
+
+const camera=new Camera(video,{
+onFrame:async()=>{await pose.send({image:video})},
+width:640,
+height:480
+})
+
+camera.start()
+
+</script>
+
+</body>
+</html>
